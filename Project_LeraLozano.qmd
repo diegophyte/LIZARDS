@@ -10,122 +10,117 @@ format:
 bibliography: references.bib
 ---
 
-<!--
-HOW TO USE THIS TEMPLATE
-
-1. Fill in the box below before you analyze anything.
-2. Work through the sections in order. Each section starts with a comment
-   saying what goes there and how many points it is worth. Delete each
-   comment when you have done what it asks.
-3. Restart R and Render often.
-
-YOUR DATA ARE ALREADY IN THE data/ FOLDER. You do not need to download
-anything for a menu question.
-
-  Menu question            File(s) in data/
-  Hurricane lizards        lizards.csv
-  Darwin's finches         finch_beaks_1975.csv and finch_beaks_2012.csv
-  Birds and city lights    bird_collisions.csv and mp_light.csv
-  Fiddler crabs            pie_crab.csv
-  Sugar maples             hbr_maples.csv
-  Lake ice                 ntl_icecover.csv and ntl_airtemp.csv
-
-data/README.md explains every column and its units. references.bib already
-has the papers and datasets for all six questions; cite them with [@key].
-Bringing your own data? Put the file in data/ and describe it in
-data/README.md.
-
-Two parts are graded on the project as a whole:
-Report (4 points): renders after Restart R, refers to figures and the table
-with @fig- and @tbl-, cites at least two sources, and has renv.lock.
-GitHub (4 points): a repository with a README, a .gitignore, and at least
-one pushed commit; put the link in the box below.
-
-The template contains no analysis code: every function and figure is yours.
--->
-
 ```{r}
 #| label: setup
 #| message: false
 library(tidyverse)
 library(tictoc)
+library(skimr)
+library(janitor)
+library(here)
+theme_set(theme_minimal(base_size = 12))
 ```
 
 ::: {.callout-note}
 ## My question
 
-Route (menu, reproduce, or my own; for the menu, which question): Menu, Hurricane Lizards
+Route: Menu, Hurricane Lizards!!! 
 
-Question, in one sentence: Does a lizard's capacity to apply clinging force select for its survival during hurricanes?
+Question: Does the length of a lizard's longest toe (mm) affect its survival during hurricanes?!?
 
-Prediction, written before any analysis, with a number if you can: I predict that we will fail to reject a null hypothesis that the amount of clinging force a lizard can output will differ between the starting and surviving populations. Therefore giving us a hint that clinging force is not a trait that enabled the survivorship of the surving population nor was it a trait that was selected upon. 
+Prediction: I predict that we will fail to reject the null hypothesis that longest toe length does not differ between the starting and surviving populations, suggesting that toe length was not a trait selected on by the hurricanes.
 
-GitHub repository link:
+GitHub repository link: https://github.com/diegophyte/LIZARDS
 :::
 
 # Question
 
-<!--
-QUESTION (4 points), in one or two paragraphs:
-- Why would a biologist want to know the answer?
-- Where do the data come from? Cite the paper and the data, for example
-  [@donihue2018; @donihue2019data].
-- What is one row, and what are the units of the variables you use?
--->
+Hurricanes are a relatively intense and acute stressor that can impact a population. So it could be quite intereseting to understand which / if any traits enable individuals of a population to survive it. This becomes more interesting if we assume that a changing climate will be increasing the frequency of storms, potential causing shifts in the phenotypes present in a population. The hindlimb, including the toes, is part of how a lizard grips a perch, and limb proportions may change how much drag a lizard experiences in high winds. If toe length affects who survives, hurricanes could rapidly reshape the limb morphology of island species. The data come from Donihue et al. [@donihue2018; @donihue2019data]. They measured *Anolis scriptus* lizards on two small islands in the Turks and Caicos, Pine Cay and Water Cay. The first survey happened by chance just before Hurricanes Irma and Maria struck in 2017 the authors then returned weeks later to resample the surviving population. In this dataset, each row is one individual lizard. It records the lizard's ID, whether it was sampled before or after the hurricanes, its island of origin, its sex, and a set of morphological measurements. The variables used here are hurricane timing (Before or After) and longest toe length in millimeters (LongestToe). Snout–vent length (SVL, in millimeters) is also recorded as a measure of overall body size. HI ZHIRU
 
 # Data
 
-<!--
-DATA (4 points): read your file(s) from data/ with a relative path, check for
-missing values (say what you do with them and why), and build your analysis
-table with the tidyverse.
--->
+There were no individuals missing an ID, before or after the hurricanes, island of origin, sex, longest toe length in millimeters (LongestToe), or Snout–vent length (svl). As these are the data pieces I am working with there was no need to handle some of the other field that do come with missing data, such as max finger force. 
 
 ```{r}
 #| label: data
 # Example for the hurricane lizards; use your own file name(s):
 # lizards <- read_csv("data/lizards.csv")
 
+# reading in teh data
+I_LOVE_LIZARDS <- read_csv(here::here("data/lizards.csv"),
+                           na = "", show_col_types = FALSE) |>
+  janitor::clean_names()
+
+# looking at my data b4 I mess w/ it
+skim(I_LOVE_LIZARDS)
+nrow(I_LOVE_LIZARDS)                 # 164 lizards
+I_LOVE_LIZARDS |> count(hurricane)   # Before 71, After 93
+I_LOVE_LIZARDS |> count(hurricane, origin, sex)
+
+# number of missing values in every column that has any
+I_LOVE_LIZARDS |>
+  summarise(across(everything(), \(x) sum(is.na(x)))) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "n_missing") |>
+  filter(n_missing > 0)
+
+# my brand new epci tibble aka analysis table
+lizard_toe <- I_LOVE_LIZARDS |>
+  select(id, hurricane, origin, sex, svl, longest_toe) |>
+  drop_na(svl, longest_toe) |>      # removed nothing ill keep it tho ig
+  mutate(
+    hurricane = factor(hurricane, levels = c("Before", "After")),
+    toe_ratio = longest_toe / svl   # toe length relative to body size
+  )
+
+nrow(lizard_toe)  # 164
 ```
 
-<!--
-FIGURES (4 points, shared with Figure 2 below): Figure 1 shows the data behind
-your question. Axis labels with units, a caption, and colors that work for
-color-blind readers. Refer to it in the text as @fig-data.
--->
+
 
 ```{r}
 #| label: fig-data
-#| fig-cap: "Replace with a caption that says what the figure shows."
+#| fig-cap: "The relationship between longest toe length (mm), snout vent length (mm) for lizards before and after hurricane on pine cay and water cay islands. "
 
+hurricane_colors <- c(Before = "#E69F00", After = "#0072B2")
+
+fig_data <- lizard_toe |>
+  ggplot(aes(x = svl, y = longest_toe, color = hurricane)) +
+  geom_point(size = 2.2, alpha = 0.8) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 0.9) +
+  facet_wrap(~ origin) +
+  scale_color_manual(values = hurricane_colors) +
+  labs(
+    x = "Snout–vent length, SVL (mm)",
+    y = "Longest toe length (mm)",
+    color = "Sampled"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "bottom",
+    strip.text = element_text(size = 12, face = "bold"),
+    axis.text  = element_text(size = 12),
+    panel.spacing = unit(1.5, "lines")
+  )
+
+fig_data
+
+dir.create(here::here("figures"), showWarnings = FALSE)
+ggsave(here::here("figures", "figure_1.pdf"), fig_data, width = 8, height = 4.5)
+ggsave(here::here("figures", "figure_1.png"), fig_data, width = 8, height = 4.5, dpi = 300)
 ```
 
 # Measurement
-
-<!--
-MEASUREMENT (6 points):
-1. Choose the statistic that answers your question. For example, measure()
-   could take all the seedlings of one species and return the difference in
-   mean height between sun and shade. If you use a model, choose one named
-   coefficient to extract. Comment your function with its input and output.
-2. In the hand check below, show a few example rows and work out the expected
-   value. Run your function on those rows and show what it returned. For a
-   model, fit one small example in R, read the chosen coefficient's estimate
-   from the summary yourself, and compare it with what your function extracts
-   from that same fit. For a fixed effect in a mixed model, use the fixed-effects
-   table.
-3. Nest your real data by group (at least two groups). Use map_vec() to get
-   one observed value per group. If fitting models, you can first fit one per
-   group with map(), then use map_vec() to extract the chosen coefficient.
-4. In one or two sentences below, say why you chose this number and how it
-   answers your question.
--->
 
 Why this number:
 
 ```{r}
 #| label: measure
 
+# measure(): difference in mean relative longest-toe length, After minus Before
+# Input:  a data frame of lizards with columns, hurricane  ("Before" or "After"), toe_ratio  (longest_toe / svl)
+# Output: one number = mean toe_ratio of After lizards - mean toe_ratio of Before lizards, (positive = survivors had relatively longer toes)
+
+measure <- function(df) {mean(df$toe_ratio[df$hurricane == "After"]) - mean(df$toe_ratio[df$hurricane == "Before"])}
 ```
 
 My hand check (how I got the expected value and how it compares with my function's output):
@@ -133,74 +128,217 @@ My hand check (how I got the expected value and how it compares with my function
 ```{r}
 #| label: measure-check
 
+# Four Pine Cay females: two from before the hurricanes, two survivors
+check_rows <- lizard_toe |>
+  filter(id %in% c("PC05", "PC07", "539", "541")) |>
+  select(id, hurricane, svl, longest_toe, toe_ratio)
+
+check_rows
+
+# By hand:
+# PC05 (Before): 6.86 / 44.87 = 0.15289
+# PC07 (Before): 6.86 / 44.29 = 0.15489
+# 539  (After):  6.20 / 40.31 = 0.15381
+# 541  (After):  6.26 / 43.15 = 0.14508
+
+# mean Before = (0.15289 + 0.15489) / 2 = 0.15389
+# mean After  = (0.15381 + 0.14508) / 2 = 0.14944
+# expected    = 0.14944 - 0.15389 = -0.00445
+
+measure(check_rows) # returns -0.004445523, I calc'd -0.00445
 ```
 
 ```{r}
 #| label: observed
 
+# one observed value per island x sex group
+observed <- lizard_toe |>
+  group_by(origin, sex) |>
+  nest() |>
+  ungroup() |>
+  mutate(observed = map_vec(data, measure))
+
+observed |>
+  select(origin, sex, observed)
 ```
 
 # Possible worlds
 
-<!--
-POSSIBLE WORLDS (10 points):
-1. Before any code, write two or three sentences below: how you build your
-   worlds and why. Are you asking "how much could my number move?"
-   (bootstrap, which gives an interval) or "could chance alone produce it?"
-   (shuffle, which gives a p-value)? What do you resample or shuffle, and
-   within which groups, so the worlds match how the data were collected?
-2. Write make_world(), plan the runs with expand_grid() (at least 100),
-   call set.seed() once before the batch, build the worlds with map(), and
-   measure them with map_vec().
-3. Put tic() before the simulation and toc() after it, and report the total
-   time.
-4. Show one world next to the real data before you trust them all.
--->
-
 How I build my worlds, and why:
+
+I am interested in whether by random chance if we can reproduce the difference we are observing between the two groups! So i'm goig to use shuffle which also comes with a p-value. 
+
+In "each world" I randomly reassign the Before and After labels among said LIZARDS, which breaks the "link" between toe length and surviving the hurricanes. I shuffled only within each island × sex group so every world keeps the same number of Before and After lizards of each sex on each island as the real data. So the ONLY thing that changes is the label.
 
 ```{r}
 #| label: worlds
 
+# make_world(): one world where hurricane timing has no link to toe length
+# Input:  a data frame of lizards from ONE island x sex group, with columns hurricane and toe_ratio
+# Output: the same data frame with the hurricane labels shuffled among its rows (same number of Before and After lizards as the real group)
+
+make_world <- function(df) {
+  df |> mutate(hurricane = sample(hurricane))
+}
+
+# plan: 1000 shuffled worlds for each of the 4 island x sex groups
+runs <- expand_grid(
+  observed |> select(origin, sex, data, observed),
+  run = 1:1000
+)
+
+nrow(runs)  # 4000
+
+set.seed(6767)
+
+tic() # i think its so funny that I can just put tic and toc after this
+sims <- runs |>
+  mutate(
+    world     = map(data, make_world),
+    simulated = map_vec(world, measure)
+  )
+toc()
+
+# Total time: 3.82 seconds 
 ```
 
 ```{r}
 #| label: one-world
 
+# one world (Pine Cay females, run 1) next to the real data for that group
+real_group  <- observed |>
+  filter(origin == "Pine Cay", sex == "Female") |>
+  pull(data) |>
+  pluck(1)
+
+shuffled_group <- sims |>
+  filter(origin == "Pine Cay", sex == "Female", run == 1) |>
+  pull(world) |>
+  pluck(1)
+
+comparison <- bind_rows(Real = real_group, Shuffled = shuffled_group,
+                        .id = "source")
+
+# same number of Before and After lizards in both; only the labels moved
+comparison |>
+  group_by(source, hurricane) |>
+  summarise(
+    n          = n(),
+    mean_ratio = mean(toe_ratio),
+    .groups = "drop"
+  )
+
+# the measured difference in the real data vs. this one world
+c(real = measure(real_group), shuffled = measure(shuffled_group))
+
+comparison |>
+  ggplot(aes(x = hurricane, y = toe_ratio, color = hurricane)) +
+  geom_jitter(width = 0.15, height = 0, size = 2.2, alpha = 0.8) +
+  facet_wrap(~ source) +
+  scale_color_manual(values = hurricane_colors) +
+  labs(
+    x = "Sampled",
+    y = "Longest toe / SVL",
+    color = "Sampled"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "none")
 ```
 
-<!--
-Figure 2: the simulated numbers with your observed number marked. Refer to it
-as @fig-worlds.
--->
-
 ```{r}
-#| label: fig-worlds
-#| fig-cap: "Replace with a caption that says what the figure shows."
+#| label: "dont forget to write a caption again"
 
+# one observed value per group, for the vertical lines
+observed_lines <- sims |>
+  distinct(origin, sex, observed)
+
+fig_worlds <- sims |>
+  ggplot(aes(x = simulated)) +
+  geom_histogram(bins = 30, fill = "grey70", color = "white") +
+  geom_vline(data = observed_lines, aes(xintercept = observed),
+             color = "#D55E00", linewidth = 1.2) +
+  facet_grid(sex ~ origin) +
+  labs(
+    x = "Difference in mean toe / SVL (After − Before, unitless)",
+    y = "Number of shuffled worlds"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    strip.text = element_text(size = 12, face = "bold"),
+    axis.text  = element_text(size = 12),
+    panel.spacing = unit(1.5, "lines")
+  )
+
+fig_worlds
+
+p_values <- sims |>
+  group_by(origin, sex) |>
+  summarise(
+    observed = first(observed),
+    p_value  = mean(abs(simulated) >= abs(observed)),
+    .groups = "drop"
+  )
+
+p_values
+
+ggsave(here::here("figures", "figure_2.pdf"), fig_worlds, width = 8, height = 5)
+ggsave(here::here("figures", "figure_2.png"), fig_worlds, width = 8, height = 5, dpi = 300)
 ```
 
 # Answer
 
-<!--
-ANSWER (4 points):
-- The answer to your question, with numbers from your possible worlds
-  (summarize them in a table, @tbl-worlds).
-- Your interpretation: what does it mean, and how does it compare with your
-  prediction?
-- One limitation and one next step.
-At least 500 words for the whole report, and at least two figures.
--->
 
 ```{r}
 #| label: tbl-worlds
 #| tbl-cap: "Replace with a caption for your results table."
 
+sample_sizes <- lizard_toe |>
+  count(origin, sex, hurricane) |>
+  pivot_wider(names_from = hurricane, values_from = n)
+
+worlds_table <- sims |>
+  group_by(origin, sex) |>
+  summarise(
+    observed  = first(observed),
+    null_low  = quantile(simulated, 0.025),
+    null_high = quantile(simulated, 0.975),
+    p_value   = mean(abs(simulated) >= abs(observed)),
+    .groups = "drop"
+  ) |>
+  left_join(sample_sizes, by = c("origin", "sex")) |>
+  select(origin, sex, Before, After, observed, null_low, null_high, p_value)
+
+worlds_table |>
+  knitr::kable(digits = 4,
+               col.names = c("Island", "Sex", "n Before", "n After",
+                             "Observed difference", "Shuffled 2.5%",
+                             "Shuffled 97.5%", "p-value"))
+
+
 ```
+
+
+# Results, Discussion, Aspirations
+
+Across all four island × sex groups, the difference in mean relative toe length between survivors and the pre-hurricane population ranged from −0.002 to −0.008 (@tbl-worlds). For comparison, the middle 95% of differences in the shuffled worlds ran from about −0.0057 to 0.0058, and the p-values ranged from 0.002 to 0.511. Pine Cay males were the only group where I could reject the null hypothesis, and Water Cay males came really close (p = 0.054). You can see this in @fig-worlds: the observed line for Pine Cay males sits way out in the tail of the shuffled histogram, Water Cay males sit near the edge, and both female groups land close to the middle.
+
+These results are super neat! They only partly supported my initial prediction, which was:
+
+I predict that we will fail to reject the null hypothesis that longest toe length does not differ between the starting and surviving populations, suggesting that toe length was not a trait selected on by the hurricanes.
+
+In all four groups, survivors had relatively shorter longest toes than the lizards sampled before the hurricanes (@tbl-worlds). The difference was only large enough to be unlikely under random chance alone for Pine Cay males (observed difference = −0.0080, p = 0.002). Water Cay males were so close: their difference pointed the same way (−0.0049) but fell just short of the cutoff (p = 0.054). The females also had shorter toes after the hurricanes (Pine Cay: −0.0041; Water Cay: −0.0020), but the shuffled worlds produced differences that big all the time (Pine Cay: p = 0.180; Water Cay: p = 0.511).
+
+So does this mean the hurricanes only selected on toe length in males? I would love if that were true, because that would be pretty cool, but I don't think the data can say that. One group passing p < 0.05 while another doesn't isn't the same as showing the groups are actually different, and each of my groups only has 15–30 lizards. Donihue et al. [@donihue2018] analyzed all 164 lizards together, found a 4.6% decrease in relative hind-toe length after the hurricanes, and didn't find any interaction with sex :(. 
+
+Their selection differentials were also stronger on Pine Cay than on Water Cay, just like my results. All four of my groups pointing the same direction fits better with one effect that my small groups only sometimes have the power to detect.
+
+I'm also a little suspicious of how the lizards were found. Pine Cay males had the biggest jump in sample size, from 18 before the hurricanes to 29 after. Donihue et al. [@donihue2018] say they caught more lizards on the second trip because they spent more time sampling, and they argue this didn't matter because they covered the same microhabitats. But what if, after learning the islands and searching longer, they just got better at spotting lizards, including the smaller, harder-to-find ones? Then survivors would look smaller even if the hurricane didn't pick anyone out.
+
+I don't think this explains the paper's main results, though. Their hindlimb results are relative to body size, so catching more small lizards wouldn't make femurs shorter for a given SVL. They would have had to find specifically short-legged lizards. It also wouldn't explain why survivors had larger toepads and less variation in their traits, or why females actually got slightly bigger. Where it might matter is my own analysis. Dividing toe length by SVL doesn't remove body size as cleanly as their regression does, so if survivors were smaller, part of my difference could just be size. @fig-data shows toe length rising steeply with SVL, so checking whether toe ÷ SVL also changes with body size would be a good next step.
 
 # Code authorship
 
-All code in this report is my own. I did not use AI for any part of this project. <!-- Name anyone who helped. -->
+All code in this report is my own. I did not use AI for any part of this project. 
 
 # References
 
